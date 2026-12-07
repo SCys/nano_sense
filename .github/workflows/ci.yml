@@ -49,8 +49,7 @@ jobs:
                                    test_api_rerank \
                                    test_api_audio_synthesis \
                                    test_api_audio_transcriptions_mock \
-                                   test_api_vision_detection \
-                                   test_api_embeddings -v
+                                   test_api_vision_detection -v
 
   # ============================================================================
   # 2. Docker 镜像构建与验证 / 发布

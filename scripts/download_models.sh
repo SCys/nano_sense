@@ -28,7 +28,21 @@ else
     echo "✅ [Vision] YOLO11s 下载完成！"
 fi
 
-# 2. 下载 FunASR SeACo-Paraformer (约 953MB)
+# 2. 下载 FunASR SenseVoice-Small 主模型 (约 893MB)
+SENSEVOICE_DIR="${DATA_DIR}/iic/SenseVoiceSmall"
+if [ -d "${SENSEVOICE_DIR}" ] && [ "$(ls -A "${SENSEVOICE_DIR}" 2>/dev/null)" ]; then
+    echo "✅ [ASR-Primary] SenseVoice-Small 已存在: ${SENSEVOICE_DIR}"
+else
+    echo "📥 [ASR-Primary] 正在从 ModelScope 下载 SenseVoice-Small..."
+    if command -v modelscope &> /dev/null; then
+        modelscope download --model iic/SenseVoiceSmall --local_dir "${SENSEVOICE_DIR}"
+    else
+        git clone https://www.modelscope.cn/iic/SenseVoiceSmall.git "${SENSEVOICE_DIR}"
+    fi
+    echo "✅ [ASR-Primary] SenseVoice-Small 下载完成！"
+fi
+
+# 2b. 下载 FunASR SeACo-Paraformer 备用/热词模型 (约 953MB)
 ASR_DIR="${DATA_DIR}/iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch"
 if [ -d "${ASR_DIR}" ] && [ "$(ls -A "${ASR_DIR}" 2>/dev/null)" ]; then
     echo "✅ [ASR] SeACo-Paraformer 已存在: ${ASR_DIR}"

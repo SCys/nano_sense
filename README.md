@@ -1,8 +1,8 @@
 # NanoSense
 
-> **NanoSense**: 极轻量、双卡协同的高性能 AI 多模态中台服务，提供高精度语音识别（ASR）、高保真语音合成与声音克隆（TTS）、图像目标检测（Vision）与文本嵌入（Embeddings）能力。
+> **NanoSense**: 极轻量、双卡协同的高性能 AI 多模态中台服务，提供高精度语音识别（ASR）、高保真语音合成与声音克隆（TTS）、图像目标检测（Vision）与文档重排（Rerank）能力。
 
-系统采用**双卡解耦架构**与**全生命周期显存自管理机制（30分钟无请求自动释放）**，单服务即可高效承载五大 AI 能力。
+系统采用**双卡解耦架构**与**全生命周期显存自管理机制（空闲超时自动释放）**，单服务即可高效承载四大本地 AI 推理能力。
 
 ---
 
@@ -10,11 +10,10 @@
 
 | 业务板块 | API 端点 | 核心模型与能力 | 运行设备 | 典型应用场景 |
 |---|---|---|---|---|
-| 🎙️ **语音识别 (ASR)** | `POST /v1/audio/transcriptions` | **FunASR SeACo-Paraformer**<br>• 中文/方言/中英混输高准确率<br>• `fsmn-vad` 智能切片（支持数小时长音频）<br>• `ct-punc` 智能恢复标点断句 | **GTX 1050 Ti** (`cuda:1`) | 会议纪要转写、字幕生成、语音输入法 |
+| 🎙️ **语音识别 (ASR)** | `POST /v1/audio/transcriptions` | **SenseVoice-Small** (主模型) + **SeACo-Paraformer** (备用/热词模型)<br>• 中/粤/英/日/韩多语言极速识别，原生带标点、情感与声音事件标注<br>• 主模型显存仅 ~450MB，推理速度提升 4~5 倍 (RTF 低至 0.007)<br>• 传 `hotwords` 或指定模型时自动路由至 SeACo-Paraformer 专属热词偏置引擎 | **GTX 1050 Ti** (`cuda:1`) | 会议纪要转写、字幕生成、智能客服情感分析、语音输入法 |
 | 🔊 **语音合成 (TTS)** | `POST /v1/audio/speech`<br>`POST /v1/audio/synthesize` | **OpenBMB VoxCPM2** (20亿参数)<br>• **OpenAI 兼容接口**（11 种预设音色全映射）<br>• **自然语言音色设计**（任意文字描述音色）<br>• **情绪/语气叠加**（轻快、沉稳、激动等）<br>• 原生 **48kHz 录音室级高清音质** | **Tesla T10** (`cuda:0`) | 智能助理播报、有声书朗读、数字人配音 |
 | 🧬 **声音克隆 (Cloning)** | `POST /v1/audio/clone`<br>*(或 `/v1/audio/speech` 传 Base64)* | **VoxCPM2 复合克隆引擎**<br>• **3~10 秒极速音色复刻**<br>• **克隆+情绪微调**（复刻音色同时叠加语气）<br>• **极清克隆**（配合原台词极致保真） | **Tesla T10** (`cuda:0`) | 专属声音定制、角色声音复刻、个性化配音 |
 | 👁️ **目标检测 (Vision)** | `POST /v1/vision/detection` | **Ultralytics YOLO11s**<br>• 毫秒级快速图像检测<br>• 输出精确边界框 (Bounding Box) 与置信度 | **Tesla T10** (`cuda:0`) | 人体/人脸识别、安防监控、画面内容分析 |
-| 📝 **文本嵌入 (Embeddings)** | `POST /v1/embeddings` | **OpenAI 兼容 Embeddings**<br>• 支持单条/批量文本向量化<br>• 适配知识库召回检索 | 远程网关 | RAG 知识库检索、语义搜索、文本聚类 |
 | 🔀 **文档重排 (Rerank)** | `POST /v1/rerank` | **BAAI bge-reranker-v2-m3** (5.67亿参数，FP16)<br>• **Cohere/Jina 兼容接口**<br>• 支持 8192 tokens 超长上下文、100+ 语言跨语种精排<br>• 显存仅占 ~1.09GB，打分分辨率极高 (`0.98+`) | **GTX 1050 Ti** (`cuda:1`) | RAG 知识库精排、精准语义过滤、搜索相关性重排 |
 
 ---
@@ -29,19 +28,23 @@
                     ▼                                                                       ▼
       【GTX 1050 Ti (4GB)】 (cuda:1)                                          【Tesla T10 (16GB)】 (cuda:0)
   ┌─────────────────────────────────────┐                                 ┌─────────────────────────────────────┐
-  │  🎙️ FunASR 全栈语音识别            │                                 │  🔊 VoxCPM2 语音合成与声音克隆      │
-  │  • Paraformer + VAD + CT-Punc       │                                 │  • 20亿参数，48kHz 采样率           │
-  │  • 显存占用: ~2.19 GB               │                                 │  • 显存占用: ~5.2 GB (余量 10.8GB)  │
+  │  🎙️ ASR 双模引擎 (主备协同)        │                                 │  🔊 VoxCPM2 语音合成与声音克隆      │
+  │  • 主模型: SenseVoice-Small (~450MB)│                                 │  • 20亿参数，48kHz 采样率           │
+  │  • 备用: SeACo-Paraformer (~2.19GB) │                                 │  • 显存占用: ~5.2 GB (余量 10.8GB)  │
   │  ─────────────────────────────────  │                                 │  ─────────────────────────────────  │
   │  🔀 bge-reranker-v2-m3 重排 (~1.09G)│                                 │  👁️ YOLO11s 视觉检测 (占 ~25MB)    │
-  │  • ASR+Rerank 总显存: ~3.28 GB      │                                 │                                     │
-  │  • 4GB 卡依然保留 ~0.7 GB 安全余量  │                                 │                                     │
+  │  • 日常总显存仅 ~1.54 GB            │                                 │                                     │
+  │  • 4GB 卡保留高达 ~2.46 GB 安全裕量 │                                 │                                     │
   └─────────────────────────────────────┘                                 └─────────────────────────────────────┘
 ```
 
-### ⚡ 30 分钟无请求自动下线机制 (Auto Offload)
+### ⚡ 空闲自动下线机制 (Auto Offload)
 * **懒加载 (Lazy Load)**：服务冷启动时 **0 MB 显存占用**，各模型仅在收到第一笔对应请求时初始化载入。
-* **空闲自动卸载**：后台守护线程每 60 秒巡检一次，连续 30 分钟无请求的模型自动执行 `gc.collect()` 与 `cuda.empty_cache()`，**将占用的显存彻底归还给系统（降至 0 MB）**，下次调用时自动秒级拉起。
+* **空闲自动卸载**：后台守护线程每 60 秒巡检一次，空闲超时后执行 `gc.collect()` 与 `cuda.empty_cache()`，**将占用的显存彻底归还给系统（降至 0 MB）**，下次调用时自动秒级拉起。
+  * **GTX 1050 Ti** (`cuda:1`)：
+    * 主 ASR 模型 (`SenseVoice-Small`，仅 ~450MB)：空闲 **30 分钟** 卸载，保持日常热响应。
+    * 备用 ASR 模型 (`SeACo-Paraformer`，~2.19GB) 与 Rerank (`bge-reranker-v2-m3`，~1.09GB)：空闲 **5 分钟** 即卸载，为 4GB 卡尽快腾出显存。
+  * **Tesla T10** (`cuda:0`，TTS / Vision)：空闲 **30 分钟** 才卸载。
 
 ---
 
@@ -53,9 +56,10 @@
 
 | 业务分类 | 模型组件 | 官方模型 ID / 直链 | 存放目录 (相对于项目根目录) | 模型大小 | 说明 |
 |---|---|---|---|---|---|
-| 🎙️ **ASR 识别** | **SeACo-Paraformer Large** (主模型) | [ModelScope iic/speech_seaco_paraformer_large...](https://www.modelscope.cn/models/iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch) | `data/iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch` | ~953 MB | 核心声学识别模型（5万小时工业普通话/方言） |
+| 🎙️ **ASR 识别 (主模型)** | **SenseVoice-Small** | [ModelScope iic/SenseVoiceSmall](https://www.modelscope.cn/models/iic/SenseVoiceSmall) | `data/iic/SenseVoiceSmall` | ~893 MB | 50+ 语言多任务极速识别（显存仅 ~450MB，原生标点/情绪/事件输出） |
+| 🎙️ **ASR 识别 (备用/热词)** | **SeACo-Paraformer Large** | [ModelScope iic/speech_seaco_paraformer_large...](https://www.modelscope.cn/models/iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch) | `data/iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch` | ~953 MB | 具备专属 SeACo 热词偏置，5万小时工业普通话/方言 |
 | 🎙️ **ASR 切片** | **FSMN-VAD** (语音切分) | [ModelScope iic/speech_fsmn_vad_zh-cn-16k-common-pytorch](https://www.modelscope.cn/models/iic/speech_fsmn_vad_zh-cn-16k-common-pytorch) | 自动缓存或 `data/iic/speech_fsmn_vad_zh-cn-16k-common-pytorch` | ~3.9 MB | 自动过滤静音，实现长音频智能分段 |
-| 🎙️ **ASR 标点** | **CT-Transformer Punc** (标点断句) | [ModelScope iic/punc_ct-transformer_cn-en-common-vocab471067-large](https://www.modelscope.cn/models/iic/punc_ct-transformer_cn-en-common-vocab471067-large) | 自动缓存或 `data/iic/punc_ct-transformer_cn-en-common-vocab471067-large` | ~1.2 GB | 中英文智能标点恢复与断句排版 |
+| 🎙️ **ASR 标点** | **CT-Transformer Punc** (标点断句) | [ModelScope iic/punc_ct-transformer_cn-en-common-vocab471067-large](https://www.modelscope.cn/models/iic/punc_ct-transformer_cn-en-common-vocab471067-large) | 自动缓存或 `data/iic/punc_ct-transformer_cn-en-common-vocab471067-large` | ~1.2 GB | 备用 Paraformer 模型的中文标点恢复与断句排版 |
 | 🔊 **TTS 合成/克隆** | **OpenBMB VoxCPM2** (2B) | **ModelScope**: [openbmb/VoxCPM2](https://www.modelscope.cn/models/openbmb/VoxCPM2)<br>**HuggingFace**: [openbmb/VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) | `data/openbmb/VoxCPM2` | ~4.7 GB | 48kHz 录音室采样率、支持音色设计与参考音频克隆 |
 | 🔀 **文档重排 (Rerank)** | **BAAI bge-reranker-v2-m3** | **ModelScope**: [BAAI/bge-reranker-v2-m3](https://www.modelscope.cn/models/BAAI/bge-reranker-v2-m3)<br>**HuggingFace**: [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3) | `data/BAAI/bge-reranker-v2-m3` | ~1.1 GB (FP16) | 100+ 语言多模态 Cross-Encoder 语义精排模型（支持 8K 长文本） |
 | 👁️ **目标检测** | **Ultralytics YOLO11s** (默认) | [GitHub Releases v8.3.0/yolo11s.pt](https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11s.pt) | `data/yolo11s.pt` | ~19 MB | COCO 80 类别检测 (47.0% mAP) |
@@ -67,7 +71,8 @@
 # 1. 下载 YOLO11s 目标检测权重
 curl -L -o data/yolo11s.pt https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11s.pt
 
-# 2. 通过 ModelScope 下载 FunASR 识别主模型
+# 2. 通过 ModelScope 下载 ASR 主模型 (SenseVoice-Small) 与备用热词模型 (SeACo-Paraformer)
+modelscope download --model iic/SenseVoiceSmall --local_dir data/iic/SenseVoiceSmall
 modelscope download --model iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch --local_dir data/iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch
 
 # 3. 通过 ModelScope / HuggingFace 下载 VoxCPM2 语音合成/克隆模型
@@ -110,7 +115,7 @@ uv sync --extra torch
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-配置位于 `main.toml`（支持环境变量覆盖：`ASR_DEVICE`、`TTS_DEVICE`、`ASR_MODEL_PATH`、`TTS_MODEL_PATH`、`OPENAI_API_KEY` 等）。
+配置位于 `main.toml`（支持环境变量覆盖：`ASR_DEVICE`、`TTS_DEVICE`、`ASR_MODEL_PATH`、`TTS_MODEL_PATH`、`CORS_ALLOW_ORIGINS` 等）。
 
 ---
 
@@ -183,18 +188,22 @@ curl http://localhost:5015/v1/audio/speech \
 
 ### 3. 语音识别 (ASR) (`POST /v1/audio/transcriptions`)
 
-支持单句短语音、会议录音、中英混合、四川/河南等方言，自动分段加标点：
+采用 **SenseVoice-Small (主模型) + SeACo-Paraformer (备用/热词模型)** 双模架构。默认使用 SenseVoice-Small 实现极速低显存识别与原生标点、情绪识别；传入 `hotwords` 或指定模型时自动路由至 SeACo-Paraformer 专属热词偏置引擎：
 
 ```bash
-# 1. 默认 JSON 格式返回
+# 1. 默认主模型转录 (SenseVoice-Small，极速且自带标点)
 curl http://localhost:5015/v1/audio/transcriptions \
   -F "file=@meeting.mp3"
 
-# 2. 纯文本格式直接返回
+# 2. 携带自定义专有热词 (自动路由至 SeACo-Paraformer 热词偏置引擎)
+curl "http://localhost:5015/v1/audio/transcriptions?hotwords=达摩院%20通义千问" \
+  -F "file=@tech_speech.wav"
+
+# 3. 纯文本格式直接返回
 curl "http://localhost:5015/v1/audio/transcriptions?response_format=text" \
   -F "file=@voice.wav"
 
-# 3. 详细模式 (带耗时与分段信息)
+# 4. 详细模式 (返回耗时、分段及 SenseVoice 语言/情绪/事件元数据)
 curl "http://localhost:5015/v1/audio/transcriptions?response_format=verbose_json" \
   -F "file=@interview.ogg"
 ```
@@ -217,20 +226,7 @@ curl http://localhost:5015/v1/vision/detection \
 
 ---
 
-### 5. 文本嵌入 (`POST /v1/embeddings`)
-
-```bash
-curl http://localhost:5015/v1/embeddings \
-  -H "Content-Type: application/json" \
-  -d '{
-    "input": "用于知识库检索与语义相似度计算的测试文本",
-    "model": "text-embedding-004"
-  }'
-```
-
----
-
-### 6. 文档重排 (`POST /v1/rerank`)
+### 5. 文档重排 (`POST /v1/rerank`)
 
 支持标准 Cohere / Jina 协议，输入检索 Query 和多个候选 Documents，输出按语义相关度降序排列的精排列表：
 

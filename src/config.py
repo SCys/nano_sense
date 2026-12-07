@@ -76,28 +76,53 @@ class Config:
             return value.strip().lower() in ("1", "true", "yes", "on")
         return bool(value)
 
+    def get_cors_allow_origins(self):
+        """获取 CORS 允许的来源列表（支持 CORS_ALLOW_ORIGINS 环境变量，逗号分隔；默认 ['*']）"""
+        env_value = os.getenv("CORS_ALLOW_ORIGINS")
+        if env_value is not None:
+            origins = [o.strip() for o in env_value.split(",") if o.strip()]
+            return origins or ["*"]
+
+        raw = self.get("general", "cors_allow_origins", fallback=None)
+        if isinstance(raw, list):
+            origins = [str(o).strip() for o in raw if str(o).strip()]
+            return origins or ["*"]
+        if isinstance(raw, str) and raw.strip():
+            origins = [o.strip() for o in raw.split(",") if o.strip()]
+            return origins or ["*"]
+        return ["*"]
+
     def get_asr_config(self):
         """获取 ASR 配置（支持环境变量）"""
         model_path = self._get_env_or_config(
             "asr", "model_path", "ASR_MODEL_PATH",
-            fallback="/app/models/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch",
+            fallback="./data/iic/SenseVoiceSmall",
+        )
+        fallback_model_path = self._get_env_or_config(
+            "asr", "fallback_model_path", "ASR_FALLBACK_MODEL_PATH",
+            fallback="./data/iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch",
         )
         timeout_seconds = self.getint("asr", "timeout_seconds", fallback=1800)
+        fallback_timeout_seconds = self.getint("asr", "fallback_timeout_seconds", fallback=300)
 
         # VAD（长音频切分）与标点恢复模型；设为空字符串可关闭
         vad_model = self.get("asr", "vad_model", fallback="fsmn-vad")
         punc_model = self.get("asr", "punc_model", fallback="ct-punc")
 
-        # 推理设备：cuda:0 / cuda:1 / cpu；默认自动选第一块可见卡
+        # 推理设备：cuda:0 / cuda:1 / cpu
         device = self._get_env_or_config("asr", "device", "ASR_DEVICE",
-                                         fallback="cuda:0")
+                                         fallback="cuda:1")
 
         if not os.path.exists(model_path):
-            logger.warning(f"ASR model path does not exist: {model_path}")
+            logger.warning(f"ASR primary model path does not exist: {model_path}")
+        if fallback_model_path and not os.path.exists(fallback_model_path):
+            logger.warning(f"ASR fallback model path does not exist: {fallback_model_path}")
 
         return {
             "timeout_seconds": timeout_seconds,
+            "fallback_timeout_seconds": fallback_timeout_seconds,
             "model_path": model_path,
+            "fallback_model_path": fallback_model_path or None,
             "vad_model": vad_model or None,
             "punc_model": punc_model or None,
             "device": device,
@@ -123,30 +148,6 @@ class Config:
 
         return {
             "model_path": model_path,
-            "timeout_seconds": timeout_seconds,
-        }
-
-    def get_openai_config(self):
-        """获取OpenAI配置（支持环境变量）"""
-        api_key = self._get_env_or_config(
-            "openai", "api_key", "OPENAI_API_KEY"
-        )
-        base_url = self._get_env_or_config(
-            "openai", "base_url", "OPENAI_BASE_URL"
-        )
-        timeout_seconds = self.getint(
-            "openai", "timeout_seconds", fallback=1800
-        )
-
-        if not api_key:
-            raise ValueError(
-                "OpenAI API key is required. Set it in main.toml "
-                "or via OPENAI_API_KEY environment variable."
-            )
-
-        return {
-            "api_key": api_key,
-            "base_url": base_url,
             "timeout_seconds": timeout_seconds,
         }
 

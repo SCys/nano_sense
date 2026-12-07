@@ -82,6 +82,32 @@ class TestAutoUnload(unittest.TestCase):
         self.assertFalse(m.unload_if_idle())  # 已下线
         self.assertEqual(count["n"], 1)
 
+    def test_loader_exception_propagates_cleanly(self):
+        """loader 抛出异常时应清理状态并透传原始异常（不触发 torch NameError）"""
+        def failing_loader():
+            raise RuntimeError("simulated load failure")
+
+        m = ModelManager(failing_loader, timeout_seconds=10.0, name="fail-test")
+        with self.assertRaisesRegex(RuntimeError, "simulated load failure"):
+            m.get()
+        self.assertFalse(m.loaded)
+
+        with self.assertRaisesRegex(RuntimeError, "simulated load failure"):
+            with m.use():
+                pass
+        self.assertFalse(m.loaded)
+        self.assertEqual(m.active_count, 0)
+
+    def test_unload_if_unused_respects_active_count(self):
+        """unload_if_unused 仅在无活跃推理时主动卸载"""
+        m, count = self._make_manager(timeout=60.0, name="evict-test")
+        with m.use():
+            self.assertFalse(m.unload_if_unused())
+            self.assertTrue(m.loaded)
+        self.assertTrue(m.unload_if_unused())
+        self.assertFalse(m.loaded)
+        self.assertFalse(m.unload_if_unused())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

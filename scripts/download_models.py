@@ -18,8 +18,14 @@ BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 
 MODELS = {
+    "asr_primary": {
+        "name": "FunASR SenseVoice-Small (主 ASR 模型)",
+        "target_dir": os.path.join(DATA_DIR, "iic", "SenseVoiceSmall"),
+        "modelscope_id": "iic/SenseVoiceSmall",
+        "git_url": "https://www.modelscope.cn/iic/SenseVoiceSmall.git",
+    },
     "asr": {
-        "name": "FunASR SeACo-Paraformer Large",
+        "name": "FunASR SeACo-Paraformer Large (备用/热词 ASR 模型)",
         "target_dir": os.path.join(DATA_DIR, "iic", "speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch"),
         "modelscope_id": "iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch",
         "git_url": "https://www.modelscope.cn/iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch.git",
@@ -157,6 +163,7 @@ def main():
         download_file(MODELS["vision"]["url"], MODELS["vision"]["target_file"])
 
     if download_asr:
+        download_repo("asr_primary", source=args.source)
         download_repo("asr", source=args.source)
         download_repo("vad", source=args.source)
         download_repo("punc", source=args.source)
